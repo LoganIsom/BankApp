@@ -1,0 +1,141 @@
+{
+  "info": {
+    "name": "Bank REST API",
+    "description": "All 13 endpoints for the Banking REST API — compatible with the BankApp console project.\nBase URL: http://localhost:8080",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "Customers",
+      "item": [
+        {
+          "name": "1. Get All Customers",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/customers", "host": ["{{baseUrl}}"], "path": ["api","customers"] }
+          }
+        },
+        {
+          "name": "2. Get Customer by ID",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/customers/1", "host": ["{{baseUrl}}"], "path": ["api","customers","1"] }
+          }
+        },
+        {
+          "name": "3. Search Customer by Name",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/customers/search?name=alice",
+              "host": ["{{baseUrl}}"], "path": ["api","customers","search"],
+              "query": [{ "key": "name", "value": "alice" }]
+            }
+          }
+        },
+        {
+          "name": "4. Get Premium Customers (balance > $10,000)",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/customers/premium", "host": ["{{baseUrl}}"], "path": ["api","customers","premium"] }
+          }
+        },
+        {
+          "name": "5. Create Customer",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Diana Prince\",\n  \"email\": \"diana.prince@bank.com\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/customers", "host": ["{{baseUrl}}"], "path": ["api","customers"] }
+          }
+        },
+        {
+          "name": "6. Update Customer",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Alice J. Johnson\",\n  \"email\": \"alice.j@bank.com\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/customers/1", "host": ["{{baseUrl}}"], "path": ["api","customers","1"] }
+          }
+        },
+        {
+          "name": "7. Delete Customer (cascades accounts)",
+          "request": {
+            "method": "DELETE",
+            "url": { "raw": "{{baseUrl}}/api/customers/3", "host": ["{{baseUrl}}"], "path": ["api","customers","3"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Accounts",
+      "item": [
+        {
+          "name": "8. Get All Accounts",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/accounts", "host": ["{{baseUrl}}"], "path": ["api","accounts"] }
+          }
+        },
+        {
+          "name": "9. Get Account by ID",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/accounts/1", "host": ["{{baseUrl}}"], "path": ["api","accounts","1"] }
+          }
+        },
+        {
+          "name": "10. Search Accounts by Customer Name",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/accounts/search?name=bob",
+              "host": ["{{baseUrl}}"], "path": ["api","accounts","search"],
+              "query": [{ "key": "name", "value": "bob" }]
+            }
+          }
+        },
+        {
+          "name": "11. Create Account",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": 1,\n  \"accountType\": \"CHECKING\",\n  \"balance\": 500.00\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/accounts", "host": ["{{baseUrl}}"], "path": ["api","accounts"] }
+          }
+        },
+        {
+          "name": "12. Update Account (balance / type)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"balance\": 2000.00,\n  \"accountType\": \"SAVINGS\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/accounts/2", "host": ["{{baseUrl}}"], "path": ["api","accounts","2"] }
+          }
+        },
+        {
+          "name": "13. Delete Account",
+          "request": {
+            "method": "DELETE",
+            "url": { "raw": "{{baseUrl}}/api/accounts/4", "host": ["{{baseUrl}}"], "path": ["api","accounts","4"] }
+          }
+        }
+      ]
+    }
+  ]
+}
