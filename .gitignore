@@ -1,0 +1,19 @@
+# Build output
+target/
+
+# React / Node
+frontend/node_modules/
+frontend/dist/
+
+# IDE files
+.idea/
+*.iml
+.vscode/
+
+# Local environment overrides — never commit these
+.env
+application-local.properties
+
+# OS junk
+.DS_Store
+Thumbs.db

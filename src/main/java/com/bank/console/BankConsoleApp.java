@@ -11,15 +11,6 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Scanner;
 
-/**
- * BankConsoleApp — Console front-end for the Bank REST API.
- *
- * Start the Spring Boot server first (mvn spring-boot:run), then run this class.
- * All data operations are delegated to http://localhost:8080 over HTTP.
- *
- * Mirrors the menu and UX of the standalone BankApp.java, but data persists
- * through the API rather than living in a local in-memory list.
- */
 public class BankConsoleApp {
 
     private static final String BASE    = "http://localhost:8080/api";
@@ -88,7 +79,8 @@ public class BankConsoleApp {
             System.out.print("  Customer ID (or ENTER to create new customer): ");
             String idInput = SCANNER.nextLine().trim();
 
-            int customerId;
+            // MongoDB IDs are Strings (e.g. "6659a1f3c2d1e45b3a0f1234"), not integers
+            String customerId;
             if (idInput.isEmpty()) {
                 System.out.print("  Full Name : ");
                 String name = SCANNER.nextLine().trim();
@@ -102,11 +94,11 @@ public class BankConsoleApp {
                 body.put("name", name);
                 body.put("email", email);
                 JsonNode created = MAPPER.readTree(post("/customers", body));
-                customerId = created.get("id").asInt();
-                System.out.printf("%n  New customer created — ID: %d%n", customerId);
+                customerId = created.get("id").asText();   // asText() — ObjectId is a String
+                System.out.printf("%n  New customer created — ID: %s%n", customerId);
 
             } else {
-                customerId = Integer.parseInt(idInput);
+                customerId = idInput;
                 try {
                     get("/customers/" + customerId);
                 } catch (Exception e) {
@@ -135,7 +127,7 @@ public class BankConsoleApp {
             double balance = parseAmount(SCANNER.nextLine().trim());
 
             Map<String, Object> body = new HashMap<>();
-            body.put("customerId", customerId);
+            body.put("customerId", customerId);   // String, not int
             body.put("accountType", accountType);
             body.put("balance", balance);
             JsonNode account = MAPPER.readTree(post("/accounts", body));
@@ -144,8 +136,6 @@ public class BankConsoleApp {
                     account.get("accountNumber").asText(),
                     account.get("accountType").asText());
 
-        } catch (NumberFormatException e) {
-            System.out.println("\n  Invalid number format.");
         } catch (IllegalArgumentException e) {
             System.out.println("\n  " + e.getMessage());
         } catch (Exception e) {
@@ -163,8 +153,9 @@ public class BankConsoleApp {
                 System.out.println("  No customers found.");
             } else {
                 for (JsonNode c : customers) {
-                    System.out.printf("%n  Customer: %s  (ID: %d)%n",
-                            c.get("name").asText(), c.get("id").asInt());
+                    // ID is a String — use asText(), not asInt()
+                    System.out.printf("%n  Customer: %s  (ID: %s)%n",
+                            c.get("name").asText(), c.get("id").asText());
                     JsonNode accounts = c.get("accounts");
                     if (accounts == null || accounts.isEmpty()) {
                         System.out.println("    (no accounts)");
@@ -196,8 +187,9 @@ public class BankConsoleApp {
 
             Map<String, Object> body = new HashMap<>();
             body.put("amount", amount);
+            // asText() gives the full ObjectId string for the URL path
             JsonNode updated = MAPPER.readTree(
-                    post("/accounts/" + account.get("id").asInt() + "/deposit", body));
+                    post("/accounts/" + account.get("id").asText() + "/deposit", body));
 
             printReceipt("DEPOSIT", account, updated.get("balance").asDouble(), amount);
 
@@ -224,7 +216,7 @@ public class BankConsoleApp {
             Map<String, Object> body = new HashMap<>();
             body.put("amount", amount);
             JsonNode updated = MAPPER.readTree(
-                    post("/accounts/" + account.get("id").asInt() + "/withdraw", body));
+                    post("/accounts/" + account.get("id").asText() + "/withdraw", body));
 
             printReceipt("WITHDRAWAL", account, updated.get("balance").asDouble(), amount);
 
@@ -269,9 +261,9 @@ public class BankConsoleApp {
             double amount = parseAmount(SCANNER.nextLine().trim());
 
             Map<String, Object> body = new HashMap<>();
-            body.put("targetAccountId", destination.get("id").asInt());
+            body.put("targetAccountId", destination.get("id").asText());  // String, not int
             body.put("amount", amount);
-            post("/accounts/" + source.get("id").asInt() + "/transfer", body);
+            post("/accounts/" + source.get("id").asText() + "/transfer", body);
 
             System.out.printf("%n  Transfer of $%,.2f complete.%n", amount);
             System.out.printf("  From: %s  ->  To: %s%n",
@@ -309,7 +301,7 @@ public class BankConsoleApp {
             String confirm = SCANNER.nextLine().trim();
 
             if (confirm.equalsIgnoreCase("yes")) {
-                delete("/accounts/" + account.get("id").asInt());
+                delete("/accounts/" + account.get("id").asText());  // asText() for String ID
                 System.out.printf("%n  Account %s has been closed.%n", accNum);
             } else {
                 System.out.println("  Operation cancelled.");

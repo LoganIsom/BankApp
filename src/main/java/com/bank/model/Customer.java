@@ -1,25 +1,29 @@
 package com.bank.model;
 
 import com.fasterxml.jackson.annotation.JsonManagedReference;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.annotation.Transient;
+import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Customer Model
- *
- * Mirrors the BankApp Customer class with additions for REST:
- *   - Integer id         (auto-assigned by the data store)
- *   - String email       (new field required by the API brief)
- *   - @JsonManagedReference prevents infinite recursion when serialising
- *     the bidirectional Customer ↔ Account relationship to JSON.
- */
+// @Document maps this class to the "customers" collection in MongoDB.
+// MongoDB auto-generates a 24-char hex ObjectId for @Id fields of type String.
+@Document(collection = "customers")
 public class Customer {
 
-    private Integer id;
-    private String name;      // "FirstName LastName" — aligns with BankApp getFullName()
+    @Id
+    private String id;
+
+    private String name;
     private String email;
 
+    // @Transient: NOT stored in MongoDB. The service layer populates this list
+    // at query time by joining against the accounts collection.
+    // @JsonManagedReference: tells Jackson to serialize this side of the
+    // bidirectional relationship (and suppress Account.customer to avoid recursion).
+    @Transient
     @JsonManagedReference
     private List<Account> accounts = new ArrayList<>();
 
@@ -27,29 +31,27 @@ public class Customer {
 
     public Customer() {}
 
-    public Customer(Integer id, String name, String email) {
-        this.id    = id;
+    public Customer(String name, String email) {
         this.name  = name;
         this.email = email;
     }
 
     // ── Getters / Setters ─────────────────────────────────────────────────────
 
-    public Integer      getId()       { return id; }
-    public void         setId(Integer id) { this.id = id; }
+    public String        getId()       { return id; }
+    public void          setId(String id) { this.id = id; }
 
-    public String       getName()     { return name; }
-    public void         setName(String name) { this.name = name; }
+    public String        getName()     { return name; }
+    public void          setName(String name) { this.name = name; }
 
-    public String       getEmail()    { return email; }
-    public void         setEmail(String email) { this.email = email; }
+    public String        getEmail()    { return email; }
+    public void          setEmail(String email) { this.email = email; }
 
     public List<Account> getAccounts() { return accounts; }
     public void          setAccounts(List<Account> accounts) { this.accounts = accounts; }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
-    /** Total balance across every account this customer owns. */
     public double getTotalBalance() {
         return accounts.stream()
                        .mapToDouble(Account::getBalance)

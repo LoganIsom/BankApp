@@ -2,7 +2,6 @@ package com.bank.dto;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Pattern;
 
@@ -11,6 +10,9 @@ import jakarta.validation.constraints.Pattern;
  *
  * Keeps request payloads separate from domain models (clean MVC boundary).
  * Bean Validation annotations give automatic 400 Bad Request on bad input.
+ *
+ * Note: customerId and targetAccountId are now String because MongoDB uses
+ * String ObjectIds instead of auto-increment integers.
  */
 public class Dtos {
 
@@ -53,8 +55,9 @@ public class Dtos {
     /** POST /api/accounts */
     public static class CreateAccountRequest {
 
-        @NotNull(message = "customerId is required")
-        private Integer customerId;
+        // String because MongoDB ObjectIds are 24-char hex strings
+        @NotBlank(message = "customerId is required")
+        private String customerId;
 
         @NotBlank(message = "accountType is required")
         @Pattern(regexp = "(?i)SAVINGS|CHECKING",
@@ -64,8 +67,8 @@ public class Dtos {
         @Positive(message = "Initial balance must be positive")
         private double balance;
 
-        public Integer getCustomerId()           { return customerId; }
-        public void    setCustomerId(Integer id) { this.customerId = id; }
+        public String getCustomerId()           { return customerId; }
+        public void   setCustomerId(String id)  { this.customerId = id; }
 
         public String  getAccountType()              { return accountType; }
         public void    setAccountType(String t)      { this.accountType = t; }
@@ -103,16 +106,17 @@ public class Dtos {
     /** POST /api/accounts/{id}/transfer */
     public static class TransferRequest {
 
-        @NotNull(message = "targetAccountId is required")
-        private Integer targetAccountId;
+        // String because MongoDB ObjectIds are 24-char hex strings
+        @NotBlank(message = "targetAccountId is required")
+        private String targetAccountId;
 
         @Positive(message = "Amount must be positive")
         private double amount;
 
-        public Integer getTargetAccountId()              { return targetAccountId; }
-        public void    setTargetAccountId(Integer id)    { this.targetAccountId = id; }
+        public String getTargetAccountId()              { return targetAccountId; }
+        public void   setTargetAccountId(String id)     { this.targetAccountId = id; }
 
-        public double  getAmount()                       { return amount; }
-        public void    setAmount(double amount)          { this.amount = amount; }
+        public double  getAmount()                      { return amount; }
+        public void    setAmount(double amount)         { this.amount = amount; }
     }
 }

@@ -5,81 +5,73 @@ import com.bank.dto.Dtos.UpdateAccountRequest;
 import com.bank.exception.ResourceNotFoundException;
 import com.bank.model.Account;
 import com.bank.model.Customer;
-import com.bank.repository.DataStore;
+import com.bank.repository.AccountRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.stream.Collectors;
 
-/**
- * AccountService — Business Logic Layer
- *
- * Mirrors BankApp account operations (create, deposit/balance update, delete)
- * but adapted for REST. Account type rules (SavingsAccount / CheckingAccount)
- * are recorded in the accountType field; the full rule enforcement lives in the
- * console BankApp — here we manage the data.
- */
 @Service
 public class AccountService {
 
-    private final DataStore       dataStore;
-    private final CustomerService customerService;
+    private final AccountRepository accountRepository;
+    private final CustomerService   customerService;
 
-    public AccountService(DataStore dataStore, CustomerService customerService) {
-        this.dataStore       = dataStore;
-        this.customerService = customerService;
+    public AccountService(AccountRepository accountRepository, CustomerService customerService) {
+        this.accountRepository = accountRepository;
+        this.customerService   = customerService;
     }
 
     // ── GET all ───────────────────────────────────────────────────────────────
     public List<Account> getAllAccounts() {
-        return dataStore.getAccounts();
+        return accountRepository.findAll();
     }
 
     // ── GET by ID ─────────────────────────────────────────────────────────────
-    public Account getAccountById(int id) {
-        return dataStore.getAccounts().stream()
-                .filter(a -> a.getId() == id)
-                .findFirst()
+    public Account getAccountById(String id) {
+        return accountRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Account", id));
     }
 
     // ── GET search by customer name ───────────────────────────────────────────
+    // Loads all accounts, then filters by their owner's name in Java because
+    // MongoDB doesn't support cross-collection joins natively in derived queries.
     public List<Account> searchByCustomerName(String name) {
         String lower = name.toLowerCase();
-        return dataStore.getAccounts().stream()
-                .filter(a -> a.getCustomer() != null &&
-                             a.getCustomer().getName().toLowerCase().contains(lower))
-                .collect(Collectors.toList());
+        return accountRepository.findAll().stream()
+                .filter(a -> {
+                    Customer c = customerService.getCustomerById(a.getCustomerId());
+                    return c.getName().toLowerCase().contains(lower);
+                })
+                .toList();
     }
 
     // ── POST create ───────────────────────────────────────────────────────────
+    // Save with a blank account number first to get the MongoDB-generated id,
+    // then write back the formatted account number derived from that id.
+    @Transactional
     public Account createAccount(CreateAccountRequest req) {
-        // Validate customer exists first
-        Customer customer = customerService.getCustomerById(req.getCustomerId());
-
-        int newId = dataStore.nextAccountId();
-        // Account number format matches BankApp: "ACC" + 4-digit padded id
-        String accNumber = "ACC" + String.format("%04d", 1000 + newId);
+        customerService.getCustomerById(req.getCustomerId()); // throws 404 if missing
 
         Account account = new Account(
-                newId,
-                accNumber,
+                "",   // placeholder — updated after save
                 req.getAccountType().toUpperCase(),
                 req.getBalance(),
-                customer
+                req.getCustomerId()
         );
 
-        // Link account to the customer (bidirectional)
-        customer.getAccounts().add(account);
-        dataStore.getAccounts().add(account);
+        Account saved = accountRepository.save(account);
 
-        return account;
+        // Use total account count to produce a readable sequential number
+        long count = accountRepository.count();
+        saved.setAccountNumber("ACC" + String.format("%04d", 1000 + count));
+        return accountRepository.save(saved);
     }
 
     // ── PUT update ────────────────────────────────────────────────────────────
-    public Account updateAccount(int id, UpdateAccountRequest req) {
+    @Transactional
+    public Account updateAccount(String id, UpdateAccountRequest req) {
         Account account = getAccountById(id);
-
         if (req.getAccountType() != null) {
             account.setAccountType(req.getAccountType().toUpperCase());
         }
@@ -89,18 +81,20 @@ public class AccountService {
             }
             account.setBalance(req.getBalance());
         }
-        return account;
+        return accountRepository.save(account);
     }
 
-    // ── POST deposit ─────────────────────────────────────────────────────────
-    public Account deposit(int id, double amount) {
+    // ── POST deposit ──────────────────────────────────────────────────────────
+    @Transactional
+    public Account deposit(String id, double amount) {
         Account account = getAccountById(id);
         account.setBalance(account.getBalance() + amount);
-        return account;
+        return accountRepository.save(account);
     }
 
     // ── POST withdraw ─────────────────────────────────────────────────────────
-    public Account withdraw(int id, double amount) {
+    @Transactional
+    public Account withdraw(String id, double amount) {
         Account account = getAccountById(id);
         if (account.getBalance() < amount) {
             throw new IllegalArgumentException(
@@ -108,28 +102,23 @@ public class AccountService {
                     + String.format("%.2f", account.getBalance()));
         }
         account.setBalance(account.getBalance() - amount);
-        return account;
+        return accountRepository.save(account);
     }
 
     // ── POST transfer ─────────────────────────────────────────────────────────
-    public void transfer(int fromId, int toId, double amount) {
-        if (fromId == toId) {
-            throw new IllegalArgumentException(
-                    "Source and destination accounts must differ.");
+    @Transactional
+    public void transfer(String fromId, String toId, double amount) {
+        if (fromId.equals(toId)) {
+            throw new IllegalArgumentException("Source and destination accounts must differ.");
         }
         withdraw(fromId, amount);
         deposit(toId, amount);
     }
 
     // ── DELETE ────────────────────────────────────────────────────────────────
-    public void deleteAccount(int id) {
+    @Transactional
+    public void deleteAccount(String id) {
         Account account = getAccountById(id);
-
-        // Remove from the customer's account list (keep model consistent)
-        if (account.getCustomer() != null) {
-            account.getCustomer().getAccounts().remove(account);
-        }
-
-        dataStore.getAccounts().remove(account);
+        accountRepository.delete(account);
     }
 }

@@ -5,81 +5,98 @@ import com.bank.dto.Dtos.UpdateCustomerRequest;
 import com.bank.exception.ResourceNotFoundException;
 import com.bank.model.Account;
 import com.bank.model.Customer;
-import com.bank.repository.DataStore;
+import com.bank.repository.AccountRepository;
+import com.bank.repository.CustomerRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
-/**
- * CustomerService — Business Logic Layer
- *
- * All customer operations live here; the controller just delegates.
- * Premium threshold: $10,000 total balance across all accounts.
- */
 @Service
 public class CustomerService {
 
     private static final double PREMIUM_THRESHOLD = 10_000.00;
 
-    private final DataStore dataStore;
+    private final CustomerRepository customerRepository;
+    private final AccountRepository  accountRepository;
 
-    public CustomerService(DataStore dataStore) {
-        this.dataStore = dataStore;
+    public CustomerService(CustomerRepository customerRepository,
+                           AccountRepository accountRepository) {
+        this.customerRepository = customerRepository;
+        this.accountRepository  = accountRepository;
     }
 
     // ── GET all ───────────────────────────────────────────────────────────────
+    // Loads all customers then attaches their accounts in one bulk query
+    // (avoids N+1: one query for customers, one for all accounts, then join in memory).
     public List<Customer> getAllCustomers() {
-        return dataStore.getCustomers();
+        List<Customer> customers = customerRepository.findAll();
+        List<Account>  allAccounts = accountRepository.findAll();
+
+        Map<String, List<Account>> byCustomerId = allAccounts.stream()
+                .collect(Collectors.groupingBy(Account::getCustomerId));
+
+        customers.forEach(c -> {
+            List<Account> accounts = byCustomerId.getOrDefault(c.getId(), List.of());
+            accounts.forEach(a -> a.setCustomer(c));
+            c.setAccounts(accounts);
+        });
+        return customers;
     }
 
     // ── GET by ID ─────────────────────────────────────────────────────────────
-    public Customer getCustomerById(int id) {
-        return dataStore.getCustomers().stream()
-                .filter(c -> c.getId() == id)
-                .findFirst()
+    public Customer getCustomerById(String id) {
+        Customer customer = customerRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Customer", id));
+        attachAccounts(customer);
+        return customer;
     }
 
-    // ── GET search by name (case-insensitive, partial match) ──────────────────
+    // ── GET search by name ────────────────────────────────────────────────────
     public List<Customer> searchByName(String name) {
-        String lower = name.toLowerCase();
-        return dataStore.getCustomers().stream()
-                .filter(c -> c.getName().toLowerCase().contains(lower))
-                .collect(Collectors.toList());
+        List<Customer> customers = customerRepository.findByNameContainingIgnoreCase(name);
+        customers.forEach(this::attachAccounts);
+        return customers;
     }
 
-    // ── GET premium customers (total balance > $10,000) ───────────────────────
+    // ── GET premium customers ─────────────────────────────────────────────────
     public List<Customer> getPremiumCustomers() {
-        return dataStore.getCustomers().stream()
+        return getAllCustomers().stream()
                 .filter(c -> c.getTotalBalance() > PREMIUM_THRESHOLD)
                 .collect(Collectors.toList());
     }
 
     // ── POST create ───────────────────────────────────────────────────────────
+    @Transactional
     public Customer createCustomer(CreateCustomerRequest req) {
-        int newId = dataStore.nextCustomerId();
-        Customer customer = new Customer(newId, req.getName(), req.getEmail());
-        dataStore.getCustomers().add(customer);
-        return customer;
+        Customer customer = new Customer(req.getName(), req.getEmail());
+        return customerRepository.save(customer);
     }
 
     // ── PUT update ────────────────────────────────────────────────────────────
-    public Customer updateCustomer(int id, UpdateCustomerRequest req) {
-        Customer customer = getCustomerById(id);   // throws 404 if absent
+    @Transactional
+    public Customer updateCustomer(String id, UpdateCustomerRequest req) {
+        Customer customer = getCustomerById(id);
         if (req.getName()  != null) customer.setName(req.getName());
         if (req.getEmail() != null) customer.setEmail(req.getEmail());
-        return customer;
+        return customerRepository.save(customer);
     }
 
-    // ── DELETE — also cascades to all owned accounts ──────────────────────────
-    public void deleteCustomer(int id) {
+    // ── DELETE ────────────────────────────────────────────────────────────────
+    // Manually deletes owned accounts first (MongoDB has no foreign-key cascades).
+    @Transactional
+    public void deleteCustomer(String id) {
         Customer customer = getCustomerById(id);
+        accountRepository.deleteAll(accountRepository.findByCustomerId(id));
+        customerRepository.delete(customer);
+    }
 
-        // Cascade: remove every account this customer owns from the global list
-        List<Account> ownedAccounts = customer.getAccounts();
-        dataStore.getAccounts().removeAll(ownedAccounts);
-
-        dataStore.getCustomers().remove(customer);
+    // ── Private helper ────────────────────────────────────────────────────────
+    private void attachAccounts(Customer customer) {
+        List<Account> accounts = accountRepository.findByCustomerId(customer.getId());
+        accounts.forEach(a -> a.setCustomer(customer));
+        customer.setAccounts(accounts);
     }
 }
